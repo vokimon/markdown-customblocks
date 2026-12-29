@@ -2,6 +2,7 @@ import base64
 import requests
 import responses
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from yamlns import namespace as ns
 from .fetcher import Fetcher
@@ -290,7 +291,7 @@ class Fetcher_Test(unittest.TestCase):
         )
         response = f.get('http://google.com')
         cacheFile = f._url2path('http://google.com')
-        cached = ns.load(str(cacheFile))
+        cached = ns.loads(cacheFile.read_text(encoding='utf-8'))
         self.assertNsEqual(cached, """\
             url: http://google.com/
             status_code: 200
@@ -299,6 +300,23 @@ class Fetcher_Test(unittest.TestCase):
             text: La caña
             encoding: utf-8
         """)
+        self.assertEqual(len(responses.calls), 1)
+
+    @responses.activate
+    def test_cache_with_non_utf8_default(self):
+        f = Fetcher(cache=self.cachedir)
+        url = 'https://example.org/'
+        responses.add('GET', url, body='⚖', content_type='text/plain; charset=utf-8')
+        path_open = Path.open
+
+        def open_cp1252(path, mode='r', **kwargs):
+            if 'b' not in mode:
+                kwargs.setdefault('encoding', 'cp1252')
+            return path_open(path, mode, **kwargs)
+
+        with patch.object(Path, 'open', open_cp1252):
+            f.get(url)
+            self.assertEqual(f.get(url).text, '⚖')
         self.assertEqual(len(responses.calls), 1)
 
     @responses.activate
