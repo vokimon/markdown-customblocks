@@ -65,13 +65,16 @@ class Fetcher:
     def get(self, url, **kwds):
         cachefile = self._url2path(url, **kwds)
         if cachefile.exists():
-            info = ns.load(str(cachefile))
+            with cachefile.open(encoding='utf-8') as stream:
+                info = ns.load(stream)
             return self._namespace2response(info)
         response = requests.get(url,
             headers={'User-Agent': 'Mozilla 2.0'},
             **kwds)
         if response.ok:
-            self._response2namespace(response).dump(cachefile)
+            data = self._response2namespace(response)
+            with cachefile.open('w', encoding='utf-8') as stream:
+                data.dump(stream)
         return response
 
     def remove(self, url):
